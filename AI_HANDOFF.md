@@ -102,7 +102,7 @@ Update task statuses honestly. Do not mark a task complete without evidence.
 
 - Repository contains application code (index.html, app.js, style.css, package.json, test.cjs).
 - FT-002 complete: application structure prepared, files committed to branch `feature/ft-002-inspect-and-prepare-structure`.
-- **39 Playwright tests passing** (navigation, CRUD, filtering, theme toggle, persistence, analytics, accessibility, security, edge cases, XSS).
+- **50 Playwright tests passing** (navigation, CRUD, filtering, theme toggle, persistence, analytics, accessibility, security, edge cases, XSS, invalid IDs/dates, delete modal focus trap, mobile viewport).
 - Core features **implemented**: dashboard, session management, LocalStorage with validation, weekly activity chart, analytics.
 - Features **not yet verified** by ChatGPT review (FT-007 in progress).
 - No application code merged to `main` yet — awaiting PR review.
@@ -189,3 +189,16 @@ Append a dated entry below whenever a task is completed:
 - **PR/commit:** Commit `748b33c` on branch `feature/ft-002-inspect-and-prepare-structure`, pushed to origin.
 - **Known issues:** None.
 - **Next recommended task:** FT-007 — ChatGPT review of implementation and accessibility (now with all fixes applied), then FT-008 — Owner review and merge.
+
+### 2026-12-13 — FT-002: ChatGPT PR #1 review — Final corrections
+- **Status:** Complete
+- **Summary:** ChatGPT reviewed the latest changes and identified final security, accessibility, and testing issues. All addressed:
+  - **Security**: Strict session ID validation (alphanumeric, 10+ chars matching generateId()); real calendar date validation (catches impossible dates like 2026-02-30); IDs cannot break out of quoted HTML attributes.
+  - **Accessibility**: Focus trapping on delete-confirmation dialog (Tab/Shift+Tab wrap, focus restoration); fixed duplicate keydown listener issue (named handler, removed on close for both modals).
+  - **Tests**: Added 11 new tests (now 50 total): invalid session ID format, impossible dates (Feb 30), delete modal focus trap (Tab/Shift+Tab wrap, focus restoration), mobile viewport layout (375x667 - menu button, sidebar toggle, overlay close).
+- **Files changed:** app.js, test.cjs (2 files, 218 insertions, 7 deletions)
+- **Tests/commands run:** `node test.cjs` (Playwright browser tests)
+- **Results:** **50/50 tests passing** (navigation, CRUD, filtering, theme toggle, persistence, analytics, accessibility, security, edge cases, XSS, invalid IDs/dates, delete modal focus trap, mobile viewport). Zero console errors.
+- **PR/commit:** Commit `d00f563` on branch `feature/ft-002-inspect-and-prepare-structure`, pushed to origin.
+- **Known issues:** None.
+- **Next recommended task:** FT-007 — ChatGPT final review of implementation and accessibility (all fixes applied), then FT-008 — Owner review and merge.
