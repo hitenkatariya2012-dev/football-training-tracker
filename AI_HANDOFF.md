@@ -102,7 +102,7 @@ Update task statuses honestly. Do not mark a task complete without evidence.
 
 - Repository contains application code (index.html, app.js, style.css, package.json, test.cjs).
 - FT-002 complete: application structure prepared, files committed to branch `feature/ft-002-inspect-and-prepare-structure`.
-- **36 Playwright tests passing** (navigation, CRUD, filtering, theme toggle, persistence, analytics, accessibility, security, edge cases).
+- **39 Playwright tests passing** (navigation, CRUD, filtering, theme toggle, persistence, analytics, accessibility, security, edge cases, XSS).
 - Core features **implemented**: dashboard, session management, LocalStorage with validation, weekly activity chart, analytics.
 - Features **not yet verified** by ChatGPT review (FT-007 in progress).
 - No application code merged to `main` yet — awaiting PR review.
@@ -174,5 +174,18 @@ Append a dated entry below whenever a task is completed:
 - **Tests/commands run:** `node test.cjs` (Playwright browser tests)
 - **Results:** **36/36 tests passing** (navigation, CRUD, filtering, theme toggle, persistence, analytics, accessibility, security, edge cases). Zero console errors.
 - **PR/commit:** Commit `1e80453` on branch `feature/ft-002-inspect-and-prepare-structure`, pushed to origin.
+- **Known issues:** None.
+- **Next recommended task:** FT-007 — ChatGPT review of implementation and accessibility (now with all fixes applied), then FT-008 — Owner review and merge.
+
+### 2026-12-13 — FT-002: ChatGPT PR #1 review — Fix remaining issues
+- **Status:** Complete
+- **Summary:** ChatGPT reviewed the latest changes and identified three remaining issues. All fixed:
+  1. **Text escaping**: Changed to store original text in LocalStorage (no HTML escaping at storage time). Escape only when rendering into HTML (innerHTML). Prevents double-escaping on page reloads. Verified: innerHTML contains `&lt;script&gt;` for XSS payload.
+  2. **Accessibility test (Test 27)**: Added real keyboard focus-trap test — Tab from last focusable element wraps to first, Shift+Tab from first wraps to last. Uses actual DOM order for first/last elements.
+  3. **XSS tests (Tests 35-36)**: Test 35 verifies HTML stored as-is in LocalStorage. Test 36 verifies HTML escaped at render time (verified via innerHTML containing `&lt;script&gt;`).
+- **Files changed:** app.js, test.cjs (2 files, 63 insertions, 15 deletions)
+- **Tests/commands run:** `node test.cjs` (Playwright browser tests)
+- **Results:** **39/39 tests passing** (navigation, CRUD, filtering, theme toggle, persistence, analytics, accessibility, security, edge cases, XSS). Zero console errors.
+- **PR/commit:** Commit `748b33c` on branch `feature/ft-002-inspect-and-prepare-structure`, pushed to origin.
 - **Known issues:** None.
 - **Next recommended task:** FT-007 — ChatGPT review of implementation and accessibility (now with all fixes applied), then FT-008 — Owner review and merge.
