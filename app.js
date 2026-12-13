@@ -7,6 +7,7 @@
 // Constants & Configuration
 // ========================================
 const STORAGE_KEY = 'football_training_sessions';
+const STORAGE_VERSION = 1;
 const CATEGORIES = {
     technical: { label: 'Technical', color: '#3b82f6', bg: 'rgba(59, 130, 246, 0.15)', icon: 'technical' },
     tactical: { label: 'Tactical', color: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.15)', icon: 'tactical' },
@@ -22,6 +23,8 @@ const INTENSITY_LEVELS = {
 };
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const VALID_CATEGORIES = Object.keys(CATEGORIES);
+const VALID_INTENSITIES = Object.keys(INTENSITY_LEVELS);
 
 // ========================================
 // State Management
@@ -31,6 +34,7 @@ let currentPage = 'dashboard';
 let currentEditingId = null;
 let deleteTargetId = null;
 let chartPeriod = 'week';
+let lastFocusedElement = null;
 
 // ========================================
 // DOM Elements Cache
@@ -200,6 +204,41 @@ const utils = {
     // Get intensity config
     getIntensityConfig(intensity) {
         return INTENSITY_LEVELS[intensity] || INTENSITY_LEVELS.moderate;
+    },
+
+    // Sanitize for CSS class usage
+    sanitizeClass(value) {
+        return String(value).replace(/[^a-zA-Z0-9_-]/g, '');
+    },
+
+    // Validate session object
+    validateSession(session) {
+        if (!session || typeof session !== 'object') return false;
+        if (typeof session.id !== 'string' || !session.id.trim()) return false;
+        if (typeof session.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(session.date)) return false;
+        if (!VALID_CATEGORIES.includes(session.category)) return false;
+        if (typeof session.title !== 'string' || !session.title.trim()) return false;
+        if (typeof session.duration !== 'number' || session.duration < 1 || session.duration > 1800) return false;
+        if (!VALID_INTENSITIES.includes(session.intensity)) return false;
+        if (typeof session.notes !== 'string') return false;
+        if (typeof session.createdAt !== 'string' || !Date.parse(session.createdAt)) return false;
+        if (typeof session.updatedAt !== 'string' || !Date.parse(session.updatedAt)) return false;
+        return true;
+    },
+
+    // Validate and sanitize session data
+    sanitizeSession(session) {
+        return {
+            id: String(session.id || '').trim() || utils.generateId(),
+            date: String(session.date || '').trim(),
+            category: VALID_CATEGORIES.includes(session.category) ? session.category : 'technical',
+            title: utils.escapeHtml(String(session.title || '').trim().slice(0, 100)),
+            duration: Math.max(1, Math.min(1800, Number(session.duration) || 60)),
+            intensity: VALID_INTENSITIES.includes(session.intensity) ? session.intensity : 'moderate',
+            notes: utils.escapeHtml(String(session.notes || '').trim().slice(0, 1000)),
+            createdAt: (session.createdAt && Date.parse(session.createdAt)) ? session.createdAt : new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+        };
     }
 };
 
@@ -210,7 +249,43 @@ const storage = {
     load() {
         try {
             const data = localStorage.getItem(STORAGE_KEY);
-            sessions = data ? JSON.parse(data) : [];
+            if (!data) {
+                sessions = [];
+                this.updateStorageInfo();
+                return;
+            }
+
+            let parsed;
+            try {
+                parsed = JSON.parse(data);
+            } catch (parseError) {
+                // Invalid JSON - reset silently (expected recovery scenario)
+                sessions = [];
+                this.save();
+                this.updateStorageInfo();
+                return;
+            }
+
+            // Validate parsed data is an array
+            if (!Array.isArray(parsed)) {
+                console.warn('LocalStorage data is not an array, resetting');
+                sessions = [];
+                this.save();
+                this.updateStorageInfo();
+                return;
+            }
+
+            // Validate and sanitize each session
+            const validSessions = [];
+            for (const session of parsed) {
+                if (utils.validateSession(session)) {
+                    validSessions.push(utils.sanitizeSession(session));
+                } else {
+                    console.warn('Invalid session skipped:', session);
+                }
+            }
+
+            sessions = validSessions;
             sessions.sort((a, b) => new Date(b.date) - new Date(a.date));
         } catch (e) {
             console.error('Failed to load sessions:', e);
@@ -223,9 +298,11 @@ const storage = {
         try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions));
             this.updateStorageInfo();
+            return true;
         } catch (e) {
             console.error('Failed to save sessions:', e);
             toast.error('Failed to save data');
+            return false;
         }
     },
 
@@ -235,28 +312,36 @@ const storage = {
     },
 
     add(session) {
-        sessions.unshift(session);
-        this.save();
+        const sanitized = utils.sanitizeSession(session);
+        if (!utils.validateSession(sanitized)) {
+            console.error('Invalid session data, not added');
+            return false;
+        }
+        sessions.unshift(sanitized);
+        return this.save();
     },
 
     update(id, updates) {
         const index = sessions.findIndex(s => s.id === id);
-        if (index !== -1) {
-            sessions[index] = { ...sessions[index], ...updates };
-            this.save();
-            return true;
+        if (index === -1) return false;
+
+        const updated = { ...sessions[index], ...updates, updatedAt: new Date().toISOString() };
+        const sanitized = utils.sanitizeSession(updated);
+
+        if (!utils.validateSession(sanitized)) {
+            console.error('Invalid session update, rejected');
+            return false;
         }
-        return false;
+
+        sessions[index] = sanitized;
+        return this.save();
     },
 
     delete(id) {
         const index = sessions.findIndex(s => s.id === id);
-        if (index !== -1) {
-            sessions.splice(index, 1);
-            this.save();
-            return true;
-        }
-        return false;
+        if (index === -1) return false;
+        sessions.splice(index, 1);
+        return this.save();
     },
 
     getAll() {
@@ -278,10 +363,8 @@ const charts = {
         const chartWidth = width - padding.left - padding.right;
         const chartHeight = height - padding.top - padding.bottom;
 
-        // Clear
         ctx.clearRect(0, 0, width, height);
 
-        // Find max value
         const maxValue = Math.max(...Object.values(data).map(d => d.total), 1);
         const maxHours = Math.max(...Object.values(data).map(d => d.hours), 1);
 
@@ -295,7 +378,6 @@ const charts = {
             ctx.lineTo(padding.left + chartWidth, y);
             ctx.stroke();
 
-            // Y-axis labels
             const value = Math.round(maxHours * (1 - i / 5));
             ctx.fillStyle = 'rgba(148, 163, 184, 0.6)';
             ctx.font = '11px var(--font-mono)';
@@ -373,7 +455,7 @@ const charts = {
 
         ctx.clearRect(0, 0, width, height);
 
-        const weeks = Object.keys(weeklyData).slice(-8); // Last 8 weeks
+        const weeks = Object.keys(weeklyData).slice(-8);
         if (weeks.length === 0) return;
 
         const values = weeks.map(w => weeklyData[w].hours);
@@ -463,7 +545,6 @@ const charts = {
             const sliceAngle = (value / total) * Math.PI * 2;
             const config = utils.getCategoryConfig(cat);
 
-            // Draw slice
             ctx.fillStyle = config.color;
             ctx.beginPath();
             ctx.arc(centerX, centerY, radius, currentAngle, currentAngle + sliceAngle);
@@ -881,7 +962,7 @@ const ui = {
         }
 
         elements.recentSessionsList.innerHTML = recent.map(session => `
-            <div class="session-item ${session.category}" data-id="${session.id}">
+            <div class="session-item ${utils.sanitizeClass(session.category)}" data-id="${utils.escapeHtml(session.id)}">
                 <div class="session-item-category"></div>
                 <div class="session-item-info">
                     <div class="session-item-title">${utils.escapeHtml(session.title)}</div>
@@ -895,10 +976,10 @@ const ui = {
                     </div>
                 </div>
                 <div class="session-item-actions">
-                    <button class="btn-icon-sm edit-btn" data-id="${session.id}" aria-label="Edit session">
+                    <button class="btn-icon-sm edit-btn" data-id="${utils.escapeHtml(session.id)}" aria-label="Edit session">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                     </button>
-                    <button class="btn-icon-sm delete delete-btn" data-id="${session.id}" aria-label="Delete session">
+                    <button class="btn-icon-sm delete delete-btn" data-id="${utils.escapeHtml(session.id)}" aria-label="Delete session">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                     </button>
                 </div>
@@ -926,18 +1007,18 @@ const ui = {
         elements.emptySessions.style.display = 'none';
 
         elements.sessionsTableBody.innerHTML = filtered.map(session => `
-            <tr data-id="${session.id}">
+            <tr data-id="${utils.escapeHtml(session.id)}">
                 <td>${utils.formatDate(session.date)}</td>
-                <td><span class="session-category-badge ${session.category}">${utils.getCategoryConfig(session.category).label}</span></td>
+                <td><span class="session-category-badge ${utils.sanitizeClass(session.category)}">${utils.getCategoryConfig(session.category).label}</span></td>
                 <td>${utils.escapeHtml(session.title)}</td>
                 <td><span style="font-family: var(--font-mono);">${Math.floor(session.duration / 60)}h ${session.duration % 60}m</span></td>
-                <td><span class="intensity-badge ${session.intensity}">${utils.getIntensityConfig(session.intensity).label}</span></td>
+                <td><span class="intensity-badge ${utils.sanitizeClass(session.intensity)}">${utils.getIntensityConfig(session.intensity).label}</span></td>
                 <td>
                     <div class="table-actions">
-                        <button class="btn-icon-sm edit-btn" data-id="${session.id}" aria-label="Edit">
+                        <button class="btn-icon-sm edit-btn" data-id="${utils.escapeHtml(session.id)}" aria-label="Edit">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                         </button>
-                        <button class="btn-icon-sm delete delete-btn" data-id="${session.id}" aria-label="Delete">
+                        <button class="btn-icon-sm delete delete-btn" data-id="${utils.escapeHtml(session.id)}" aria-label="Delete">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                         </button>
                     </div>
@@ -1008,14 +1089,14 @@ const ui = {
                 <div class="history-month-header">${month} (${monthSessions.length} sessions)</div>
                 <div class="history-sessions">
                     ${monthSessions.map(session => `
-                        <div class="history-session ${session.category}" data-id="${session.id}">
+                        <div class="history-session ${utils.sanitizeClass(session.category)}" data-id="${utils.escapeHtml(session.id)}">
                             <span class="history-session-date">${utils.formatDate(session.date, { day: 'numeric' })}</span>
                             <div class="history-session-category"></div>
                             <div class="history-session-info">
                                 <div class="history-session-title">${utils.escapeHtml(session.title)}</div>
                                 <div class="history-session-meta">
                                     <span>${Math.floor(session.duration / 60)}h ${session.duration % 60}m</span>
-                                    <span class="intensity-badge ${session.intensity}" style="padding: 0.125rem 0.5rem; font-size: 0.6875rem;">${utils.getIntensityConfig(session.intensity).label}</span>
+                                    <span class="intensity-badge ${utils.sanitizeClass(session.intensity)}" style="padding: 0.125rem 0.5rem; font-size: 0.6875rem;">${utils.getIntensityConfig(session.intensity).label}</span>
                                     ${session.notes ? `<span style="max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${utils.escapeHtml(session.notes)}</span>` : ''}
                                 </div>
                             </div>
@@ -1068,8 +1149,8 @@ const ui = {
                     </svg>
                 </div>
                 <div class="insight-content">
-                    <div class="insight-title">${insight.title}</div>
-                    <div class="insight-text">${insight.text}</div>
+                    <div class="insight-title">${utils.escapeHtml(insight.title)}</div>
+                    <div class="insight-text">${utils.escapeHtml(insight.text)}</div>
                 </div>
             </div>
         `).join('');
@@ -1087,7 +1168,9 @@ const ui = {
 
         // Update nav
         elements.navItems.forEach(item => {
-            item.classList.toggle('active', item.dataset.page === pageName);
+            const isActive = item.dataset.page === pageName;
+            item.classList.toggle('active', isActive);
+            item.setAttribute('aria-current', isActive ? 'page' : 'false');
         });
 
         // Update pages
@@ -1127,6 +1210,7 @@ const ui = {
 
     // Modal management
     openModal(editSession = null) {
+        lastFocusedElement = document.activeElement;
         currentEditingId = editSession?.id || null;
 
         if (editSession) {
@@ -1149,22 +1233,78 @@ const ui = {
         }
 
         elements.sessionModal.classList.add('active');
-        elements.sessionDate.focus();
+        elements.sessionModal.setAttribute('aria-hidden', 'false');
+        elements.sessionModalContent.setAttribute('role', 'dialog');
+        elements.sessionModalContent.setAttribute('aria-modal', 'true');
+        elements.sessionModalContent.setAttribute('aria-labelledby', 'modalTitle');
+        document.body.style.overflow = 'hidden';
+
+        // Focus management - focus first focusable element
+        setTimeout(() => {
+            elements.sessionDate.focus();
+            this.trapFocus(elements.sessionModalContent);
+        }, 0);
     },
 
     closeModal() {
         elements.sessionModal.classList.remove('active');
+        elements.sessionModal.setAttribute('aria-hidden', 'true');
+        document.body.style.overflow = '';
         currentEditingId = null;
+
+        // Restore focus to triggering element
+        if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
+            lastFocusedElement.focus();
+        }
+    },
+
+    trapFocus(modal) {
+        const focusableElements = modal.querySelectorAll(
+            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        );
+        const firstElement = focusableElements[0];
+        const lastElement = focusableElements[focusableElements.length - 1];
+
+        modal.addEventListener('keydown', function handleTab(e) {
+            if (e.key !== 'Tab') return;
+
+            if (e.shiftKey) {
+                if (document.activeElement === firstElement) {
+                    e.preventDefault();
+                    lastElement.focus();
+                }
+            } else {
+                if (document.activeElement === lastElement) {
+                    e.preventDefault();
+                    firstElement.focus();
+                }
+            }
+        });
     },
 
     openDeleteModal(id) {
+        lastFocusedElement = document.activeElement;
         deleteTargetId = id;
         elements.deleteModal.classList.add('active');
+        elements.deleteModal.setAttribute('aria-hidden', 'false');
+        elements.deleteModal.querySelector('.modal').setAttribute('role', 'dialog');
+        elements.deleteModal.querySelector('.modal').setAttribute('aria-modal', 'true');
+        document.body.style.overflow = 'hidden';
+
+        setTimeout(() => {
+            elements.deleteConfirm.focus();
+        }, 0);
     },
 
     closeDeleteModal() {
         elements.deleteModal.classList.remove('active');
+        elements.deleteModal.setAttribute('aria-hidden', 'true');
+        document.body.style.overflow = '';
         deleteTargetId = null;
+
+        if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
+            lastFocusedElement.focus();
+        }
     },
 
     // Toast notifications
@@ -1179,12 +1319,14 @@ const ui = {
 
             const toast = document.createElement('div');
             toast.className = `toast ${type}`;
+            toast.setAttribute('role', 'alert');
+            toast.setAttribute('aria-live', 'polite');
             toast.innerHTML = `
-                <svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                     ${icons[type]}
                 </svg>
                 <span class="toast-message">${utils.escapeHtml(message)}</span>
-                <button class="toast-close" aria-label="Dismiss">
+                <button class="toast-close" aria-label="Dismiss notification">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <line x1="18" y1="6" x2="6" y2="18"/>
                         <line x1="6" y1="6" x2="18" y2="18"/>
@@ -1270,16 +1412,19 @@ const handlers = {
             return;
         }
 
+        let success = false;
         if (currentEditingId) {
-            storage.update(currentEditingId, sessionData);
-            ui.toast.success('Session updated successfully');
+            success = storage.update(currentEditingId, sessionData);
+            if (success) ui.toast.success('Session updated successfully');
         } else {
-            storage.add(sessionData);
-            ui.toast.success('Session added successfully');
+            success = storage.add(sessionData);
+            if (success) ui.toast.success('Session added successfully');
         }
 
-        ui.closeModal();
-        this.refreshCurrentPage();
+        if (success) {
+            ui.closeModal();
+            handlers.refreshCurrentPage();
+        }
     },
 
     // Delete session
@@ -1290,10 +1435,14 @@ const handlers = {
 
     confirmDelete() {
         if (deleteTargetId) {
-            storage.delete(deleteTargetId);
-            ui.toast.success('Session deleted');
+            const success = storage.delete(deleteTargetId);
+            if (success) {
+                ui.toast.success('Session deleted');
+            } else {
+                ui.toast.error('Failed to delete session');
+            }
             ui.closeDeleteModal();
-            this.refreshCurrentPage();
+            handlers.refreshCurrentPage();
         }
     },
 
@@ -1306,13 +1455,13 @@ const handlers = {
 
     // Filters
     handleFilterChange() {
-        this.refreshCurrentPage();
+        handlers.refreshCurrentPage();
     },
 
     clearFilters() {
         elements.categoryFilter.value = '';
         elements.dateFilter.value = '';
-        this.refreshCurrentPage();
+        handlers.refreshCurrentPage();
     },
 
     // History filters

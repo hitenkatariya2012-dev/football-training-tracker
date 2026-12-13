@@ -1,13 +1,14 @@
 {
-  "name": "project",
+  "name": "football-training-tracker",
   "version": "1.0.0",
-  "description": "",
+  "description": "Football Training Tracker - Vanilla JS web app with LocalStorage",
   "main": "app.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node test.cjs",
+    "test:watch": "node --watch test.cjs"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": ["football", "training", "tracker", "localstorage"],
+  "author": "Hiten Katariya",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {

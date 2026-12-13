@@ -44,10 +44,14 @@ async function testApp() {
         await page.goto(baseUrl, { waitUntil: 'networkidle', timeout: 30000 });
         await page.waitForSelector('.app', { timeout: 10000 });
 
+        // ========================================
+        // NAVIGATION TESTS
+        // ========================================
+
         // Test 1: Check initial state - dashboard should be visible
         const dashboardPage = await page.$('#dashboardPage');
         const isDashboardVisible = await dashboardPage.isVisible();
-        assert(isDashboardVisible, 'Test 1 - Dashboard visible');
+        assert(isDashboardVisible, 'Test 1 - Dashboard visible on load');
 
         // Test 2: Check sidebar navigation exists
         const navItems = await page.$$('.nav-item');
@@ -74,13 +78,31 @@ async function testApp() {
         const isAnalyticsVisible = await analyticsPage.isVisible();
         assert(isAnalyticsVisible, 'Test 5 - Analytics page visible');
 
-        // Test 6: Go back to dashboard and add a session
+        // Test 6: Verify active nav item has aria-current
+        await page.click('[data-page="dashboard"]');
+        await page.waitForTimeout(300);
+        const activeNav = await page.$('.nav-item[aria-current="page"]');
+        assert(activeNav !== null, 'Test 6 - Active nav item has aria-current="page"');
+
+        // ========================================
+        // SESSION CRUD TESTS
+        // ========================================
+
+        // Test 7: Go back to dashboard and add a session
         await page.click('[data-page="dashboard"]');
         await page.waitForTimeout(300);
 
         // Click Add Session button
         await page.click('#addSessionBtn');
         await page.waitForFunction(() => document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
+
+        // Verify modal has proper ARIA attributes
+        const modal = await page.$('#sessionModal');
+        const modalRole = await modal.getAttribute('role');
+        const modalAriaModal = await modal.getAttribute('aria-modal');
+        const modalAriaHidden = await modal.getAttribute('aria-hidden');
+        assert(modalRole === 'dialog' && modalAriaModal === 'true' && modalAriaHidden === 'false',
+            'Test 7 - Session modal has proper ARIA attributes (role=dialog, aria-modal=true, aria-hidden=false)');
 
         // Fill form
         await page.waitForTimeout(200);
@@ -102,33 +124,49 @@ async function testApp() {
             const data = localStorage.getItem('football_training_sessions');
             return data ? JSON.parse(data) : [];
         });
-        const sessionSaved = savedSession.length === 1 && savedSession[0].title === 'Passing Drills';
-        assert(sessionSaved, 'Test 6 - Session saved to LocalStorage');
+        const sessionSaved = savedSession.length === 1 &&
+            savedSession[0].title === 'Passing Drills' &&
+            savedSession[0].category === 'technical' &&
+            savedSession[0].duration === 90 &&
+            savedSession[0].intensity === 'high';
+        assert(sessionSaved, 'Test 8 - Session saved to LocalStorage with correct data');
 
-        // Test 7: Verify session appears in recent sessions
+        // Test 9: Verify session appears in recent sessions
         await page.waitForTimeout(500);
         const recentSessions = await page.$$('.session-item');
-        assert(recentSessions.length > 0, `Test 7 - Recent sessions count (${recentSessions.length} > 0)`);
+        assert(recentSessions.length > 0, `Test 9 - Recent sessions count (${recentSessions.length} > 0)`);
 
-        // Test 8: Go to Sessions page and verify table
+        // Test 10: Go to Sessions page and verify table
         await page.click('[data-page="sessions"]');
         await page.waitForTimeout(500);
         const tableRows = await page.$$('.sessions-table tbody tr');
-        assert(tableRows.length > 0, `Test 8 - Sessions table rows (${tableRows.length} > 0)`);
+        assert(tableRows.length > 0, `Test 10 - Sessions table rows (${tableRows.length} > 0)`);
 
-        // Test 9: Test filter
+        // Test 11: Test filter
         await page.selectOption('#categoryFilter', 'technical');
         await page.waitForTimeout(300);
         const filteredRows = await page.$$('.sessions-table tbody tr');
-        assert(filteredRows.length > 0, `Test 9 - Filtered rows technical (${filteredRows.length} > 0)`);
+        assert(filteredRows.length > 0, `Test 11 - Filtered rows technical (${filteredRows.length} > 0)`);
 
-        // Test 10: Test theme toggle
+        // Test 12: Test filter with no results
+        await page.selectOption('#categoryFilter', 'tactical');
+        await page.waitForTimeout(300);
+        const emptyFilteredRows = await page.$$('.sessions-table tbody tr');
+        const emptyStateVisible = await page.$eval('#emptySessions', el => el.style.display !== 'none');
+        assert(emptyFilteredRows.length === 0 && emptyStateVisible,
+            'Test 12 - Empty filter shows empty state');
+
+        // Reset filter
+        await page.selectOption('#categoryFilter', '');
+        await page.waitForTimeout(300);
+
+        // Test 13: Test theme toggle
         await page.click('#themeToggle');
         await page.waitForTimeout(300);
         const theme = await page.getAttribute('html', 'data-theme');
-        assert(theme === 'light', `Test 10 - Theme after toggle (${theme} === 'light')`);
+        assert(theme === 'light', `Test 13 - Theme after toggle (${theme} === 'light')`);
 
-        // Test 11: Test edit session
+        // Test 14: Test edit session
         await page.click('.sessions-table .edit-btn');
         await page.waitForFunction(() => document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
         await page.fill('#sessionTitle', 'Updated Passing Drills');
@@ -141,11 +179,20 @@ async function testApp() {
             return data ? JSON.parse(data) : [];
         });
         const sessionEdited = editedSession.length === 1 && editedSession[0].title === 'Updated Passing Drills';
-        assert(sessionEdited, 'Test 11 - Session edited in LocalStorage');
+        assert(sessionEdited, 'Test 14 - Session edited in LocalStorage');
 
-        // Test 12: Test delete session
+        // Test 15: Test delete session
         await page.click('.sessions-table .delete-btn');
         await page.waitForFunction(() => document.getElementById('deleteModal').classList.contains('active'), { timeout: 5000 });
+
+        // Verify delete modal has proper ARIA attributes
+        const deleteModal = await page.$('#deleteModal');
+        const deleteModalRole = await deleteModal.getAttribute('role');
+        const deleteModalAriaModal = await deleteModal.getAttribute('aria-modal');
+        const deleteModalAriaHidden = await deleteModal.getAttribute('aria-hidden');
+        assert(deleteModalRole === 'dialog' && deleteModalAriaModal === 'true' && deleteModalAriaHidden === 'false',
+            'Test 15 - Delete modal has proper ARIA attributes');
+
         await page.click('#deleteConfirm');
         await page.waitForFunction(() => !document.getElementById('deleteModal').classList.contains('active'), { timeout: 5000 });
 
@@ -157,20 +204,272 @@ async function testApp() {
         });
         const tableRowsAfterDelete = await page.$$('.sessions-table tbody tr');
         const sessionDeleted = deletedSession.length === 0 && tableRowsAfterDelete.length === 0;
-        assert(sessionDeleted, 'Test 12 - Session deleted from LocalStorage and table');
+        assert(sessionDeleted, 'Test 16 - Session deleted from LocalStorage and table');
 
-        // Test 13: Verify LocalStorage persistence after reload
+        // ========================================
+        // PERSISTENCE TEST
+        // ========================================
+
+        // Test 17: Add a session, reload page, verify persistence
+        await page.click('[data-page="dashboard"]');
+        await page.waitForTimeout(300);
+        await page.click('#addSessionBtn');
+        await page.waitForFunction(() => document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
+
+        await page.waitForTimeout(200);
+        const today2 = new Date().toISOString().split('T')[0];
+        await page.fill('#sessionDate', today2);
+        await page.fill('#sessionTitle', 'Persistence Test Session');
+        await page.selectOption('#sessionCategory', 'physical');
+        await page.fill('#sessionDuration', '45');
+        await page.selectOption('#sessionIntensity', 'moderate');
+        await page.fill('#sessionNotes', 'Testing persistence after reload');
+
+        await page.click('#saveBtn');
+        await page.waitForFunction(() => !document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
+        await page.waitForTimeout(500);
+
+        // Reload page
         await page.reload({ waitUntil: 'networkidle' });
         await page.waitForSelector('.app', { timeout: 10000 });
-        const storageCount = await page.textContent('#storageInfo');
-        const persistenceWorks = storageCount.includes('0 session');
-        assert(persistenceWorks, `Test 13 - LocalStorage persistence after reload ("${storageCount}")`);
 
-        // Test 14: Check analytics page renders all 4 charts
-        await page.click('[data-page="analytics"]');
+        // Verify session persists in LocalStorage
+        const persistedSession = await page.evaluate(() => {
+            const data = localStorage.getItem('football_training_sessions');
+            return data ? JSON.parse(data) : [];
+        });
+        const persistenceWorks = persistedSession.length === 1 &&
+            persistedSession[0].title === 'Persistence Test Session' &&
+            persistedSession[0].category === 'physical' &&
+            persistedSession[0].duration === 45;
+        assert(persistenceWorks, 'Test 17 - Session persists after page reload with correct data');
+
+        // Verify UI shows persisted session
         await page.waitForTimeout(500);
+        const recentAfterReload = await page.$$('.session-item');
+        assert(recentAfterReload.length > 0, 'Test 18 - Recent sessions shows persisted session after reload');
+
+        // ========================================
+        // ANALYTICS TESTS
+        // ========================================
+
+        // Test 19: Check analytics page renders all 4 charts with content
+        await page.click('[data-page="analytics"]');
+        await page.waitForTimeout(1000);
+
+        // Verify canvas elements exist
         const canvases = await page.$$('.analytics-card canvas');
-        assert(canvases.length === 4, `Test 14 - Analytics canvases count (${canvases.length} === 4)`);
+        assert(canvases.length === 4, `Test 19 - Analytics canvases count (${canvases.length} === 4)`);
+
+        // Verify charts have content (non-zero pixel data)
+        const chartData = await page.evaluate(() => {
+            const results = [];
+            const canvases = document.querySelectorAll('.analytics-card canvas');
+            canvases.forEach((canvas, i) => {
+                const ctx = canvas.getContext('2d');
+                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                // Check if canvas has any non-transparent pixels
+                let hasContent = false;
+                for (let j = 3; j < imageData.data.length; j += 4) {
+                    if (imageData.data[j] > 0) { // alpha channel
+                        hasContent = true;
+                        break;
+                    }
+                }
+                results.push({ index: i, hasContent, width: canvas.width, height: canvas.height });
+            });
+            return results;
+        });
+
+        let allChartsHaveContent = true;
+        chartData.forEach(c => {
+            if (!c.hasContent) {
+                console.log(`  Chart ${c.index} (${c.width}x${c.height}) appears empty`);
+                allChartsHaveContent = false;
+            }
+        });
+        assert(allChartsHaveContent, 'Test 20 - All analytics charts have rendered content (non-empty canvas)');
+
+        // Test 21: Verify chart accessibility attributes
+        const chartWrappers = await page.$$('.chart-wrapper[role="img"]');
+        assert(chartWrappers.length === 4, `Test 21 - Chart wrappers have role="img" (${chartWrappers.length} === 4)`);
+
+        const chartAriaLabels = await page.$$eval('.chart-wrapper[role="img"]', els =>
+            els.map(el => el.getAttribute('aria-label'))
+        );
+        const allHaveAriaLabel = chartAriaLabels.every(label => label && label.length > 0);
+        assert(allHaveAriaLabel, 'Test 22 - All charts have aria-label descriptions');
+
+        // Test 23: Weekly chart on dashboard has accessibility
+        await page.click('[data-page="dashboard"]');
+        await page.waitForTimeout(500);
+        const weeklyChartContainer = await page.$('.chart-container[role="img"]');
+        const weeklyChartAriaLabel = await weeklyChartContainer?.getAttribute('aria-label');
+        assert(weeklyChartContainer !== null && weeklyChartAriaLabel && weeklyChartAriaLabel.length > 0,
+            'Test 23 - Weekly dashboard chart has role="img" and aria-label');
+
+        // ========================================
+        // ACCESSIBILITY TESTS
+        // ========================================
+
+        // Test 24: Keyboard navigation - Tab through nav items
+        await page.keyboard.press('Tab');
+        await page.waitForTimeout(100);
+        const focusedElement = await page.evaluate(() => document.activeElement.tagName);
+        assert(focusedElement !== 'BODY', 'Test 24 - Tab key moves focus from body');
+
+        // Test 25: Escape key closes modal
+        await page.click('#addSessionBtn');
+        await page.waitForFunction(() => document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.getElementById('sessionModal').classList.contains('active'), { timeout: 1000 });
+        const modalClosed = !await page.$eval('#sessionModal', el => el.classList.contains('active'));
+        assert(modalClosed, 'Test 25 - Escape key closes session modal');
+
+        // Test 26: Focus restoration after modal close
+        await page.click('#addSessionBtn');
+        await page.waitForFunction(() => document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
+        const saveBtn = await page.$('#saveBtn');
+        await saveBtn.focus();
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.getElementById('sessionModal').classList.contains('active'), { timeout: 1000 });
+        // Focus should return to addSessionBtn
+        const focusedAfterClose = await page.evaluate(() => document.activeElement.id);
+        assert(focusedAfterClose === 'addSessionBtn', `Test 26 - Focus restored to addSessionBtn after modal close (was: ${focusedAfterClose})`);
+
+        // Test 27: Focus trap in modal
+        await page.click('#addSessionBtn');
+        await page.waitForFunction(() => document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
+        await page.waitForTimeout(200);
+        const modalContent = await page.$('#sessionModalContent');
+        const focusableCount = await modalContent.$$eval('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])', els => els.length);
+        assert(focusableCount > 0, `Test 27 - Modal has focusable elements (${focusableCount})`);
+
+        // Test 28: Form labels are properly associated
+        const labelForDate = await page.$eval('label[for="sessionDate"]', el => el.textContent);
+        const labelForCategory = await page.$eval('label[for="sessionCategory"]', el => el.textContent);
+        const labelForTitle = await page.$eval('label[for="sessionTitle"]', el => el.textContent);
+        assert(labelForDate && labelForCategory && labelForTitle,
+            'Test 28 - Form labels properly associated with inputs');
+
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(300);
+
+        // ========================================
+        // INVALID INPUT / EDGE CASE TESTS
+        // ========================================
+
+        // Test 29: Malformed LocalStorage handling
+        await page.evaluate(() => {
+            localStorage.setItem('football_training_sessions', 'not-an-array');
+        });
+        await page.reload({ waitUntil: 'networkidle' });
+        await page.waitForSelector('.app', { timeout: 10000 });
+        await page.waitForTimeout(500);
+        const afterMalformed = await page.$eval('#storageInfo', el => el.textContent);
+        assert(afterMalformed.includes('0 session'), `Test 29 - Malformed LocalStorage handled gracefully ("${afterMalformed}")`);
+
+        // Test 30: Invalid session data in LocalStorage
+        await page.evaluate(() => {
+            localStorage.setItem('football_training_sessions', JSON.stringify([
+                { id: 'valid-1', date: '2026-12-13', category: 'technical', title: 'Valid', duration: 60, intensity: 'moderate', notes: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+                { id: '', date: 'invalid', category: 'invalid', title: '', duration: -1, intensity: 'invalid', notes: 'bad', createdAt: 'bad', updatedAt: 'bad' },
+                null,
+                'not-an-object'
+            ]));
+        });
+        await page.reload({ waitUntil: 'networkidle' });
+        await page.waitForSelector('.app', { timeout: 10000 });
+        await page.waitForTimeout(500);
+        const afterInvalid = await page.$eval('#storageInfo', el => el.textContent);
+        assert(afterInvalid.includes('1 session'), `Test 30 - Invalid sessions filtered out, valid one kept ("${afterInvalid}")`);
+
+        // Test 31: Add multiple sessions and verify all appear
+        await page.click('#addSessionBtn');
+        await page.waitForFunction(() => document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
+        await page.waitForTimeout(200);
+        const today3 = new Date().toISOString().split('T')[0];
+        await page.fill('#sessionDate', today3);
+        await page.fill('#sessionTitle', 'Multi Session 1');
+        await page.selectOption('#sessionCategory', 'technical');
+        await page.fill('#sessionDuration', '30');
+        await page.selectOption('#sessionIntensity', 'low');
+        await page.click('#saveBtn');
+        await page.waitForFunction(() => !document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
+        await page.waitForTimeout(300);
+
+        await page.click('#addSessionBtn');
+        await page.waitForFunction(() => document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
+        await page.waitForTimeout(200);
+        await page.fill('#sessionDate', today3);
+        await page.fill('#sessionTitle', 'Multi Session 2');
+        await page.selectOption('#sessionCategory', 'tactical');
+        await page.fill('#sessionDuration', '45');
+        await page.selectOption('#sessionIntensity', 'high');
+        await page.click('#saveBtn');
+        await page.waitForFunction(() => !document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
+        await page.waitForTimeout(300);
+
+        const multiSessions = await page.evaluate(() => {
+            const data = localStorage.getItem('football_training_sessions');
+            return data ? JSON.parse(data) : [];
+        });
+        assert(multiSessions.length === 3, `Test 31 - Multiple sessions stored (${multiSessions.length} === 3)`);
+
+        // Test 32: All sessions appear in history
+        await page.click('[data-page="history"]');
+        await page.waitForTimeout(500);
+        const historyItems = await page.$$('.history-session');
+        assert(historyItems.length === 3, `Test 32 - All sessions appear in history (${historyItems.length} === 3)`);
+
+        // Test 33: History sort works - longest duration first
+        await page.selectOption('#historySortFilter', 'duration-desc');
+        await page.waitForTimeout(500);
+        const firstHistoryItem = await page.$eval('.history-session', el => el.textContent);
+        // Should be the longest duration session (Valid = 60min from Test 30, then Multi Session 2 = 45min, Multi Session 1 = 30min)
+        assert(firstHistoryItem.includes('Valid') || firstHistoryItem.includes('1h 0m') || firstHistoryItem.includes('60m'),
+            'Test 33 - History sorted by duration descending (longest first)');
+
+        // Test 34: Form validation prevents empty submit
+        await page.click('[data-page="dashboard"]');
+        await page.waitForTimeout(300);
+        await page.click('#addSessionBtn');
+        await page.waitForFunction(() => document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
+        await page.click('#saveBtn'); // Submit without filling
+        await page.waitForTimeout(300);
+        const stillOpen = await page.$eval('#sessionModal', el => el.classList.contains('active'));
+        assert(stillOpen, 'Test 34 - Form validation prevents empty submit');
+
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(300);
+
+        // Test 35: XSS prevention - HTML in title is escaped
+        await page.click('#addSessionBtn');
+        await page.waitForFunction(() => document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
+        await page.waitForTimeout(200);
+        await page.fill('#sessionDate', today3);
+        await page.fill('#sessionTitle', '<script>alert("xss")</script>');
+        await page.selectOption('#sessionCategory', 'technical');
+        await page.fill('#sessionDuration', '60');
+        await page.selectOption('#sessionIntensity', 'moderate');
+        await page.click('#saveBtn');
+        await page.waitForFunction(() => !document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
+        await page.waitForTimeout(300);
+
+        const xssSession = await page.evaluate(() => {
+            const data = localStorage.getItem('football_training_sessions');
+            return data ? JSON.parse(data) : [];
+        });
+        const lastSession = xssSession[0];
+        const titleEscaped = !lastSession.title.includes('<script>');
+        assert(titleEscaped, 'Test 35 - XSS prevented: HTML in title is escaped in storage');
+
+        // Verify rendered HTML is escaped
+        await page.click('[data-page="sessions"]');
+        await page.waitForTimeout(300);
+        const renderedTitle = await page.$eval('.sessions-table tbody tr:first-child td:nth-child(3)', el => el.textContent);
+        const renderedEscaped = !renderedTitle.includes('<script>');
+        assert(renderedEscaped, 'Test 36 - XSS prevented: HTML in title is escaped in rendered output');
 
         // Summary
         console.log('\n=== Test Summary ===');
