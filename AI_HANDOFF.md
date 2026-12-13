@@ -1,0 +1,142 @@
+# AI Handoff — Football Training Tracker
+
+This file is the shared coordination record for ChatGPT and OpenCode working on this repository.
+
+**Repository:** `hitenkatariya2012-dev/football-training-tracker`  
+**Default branch:** `main`  
+**Project status:** Repository created; application implementation has not yet been verified.  
+**Last coordination update:** 2026-12-13
+
+---
+
+## 1. Project brief
+
+Build a polished, responsive Football Training Tracker web application.
+
+The current working brief is:
+
+- Dashboard with weekly training statistics and recent sessions.
+- Add, edit, and delete training sessions.
+- Session categories: Technical, Tactical, Physical, and Recovery.
+- Training history.
+- Weekly activity chart.
+- Persist data in browser LocalStorage.
+- Responsive desktop and mobile layout.
+- Dark visual theme with restrained green accents.
+
+**Initial technology preference:** HTML, CSS, and vanilla JavaScript. Avoid React, Next.js, TypeScript, backend services, paid APIs, and external services unless the project owner later approves a change.
+
+These are the agreed starting requirements from the planning conversation, not proof that any feature has been implemented. Ask the project owner before making major scope or technology changes.
+
+## 2. Roles
+
+### ChatGPT — planning and review
+
+- Help define requirements, user flows, architecture, and acceptance criteria.
+- Review code, diffs, test results, accessibility, security, and maintainability.
+- Write clear implementation tasks and review feedback in this file or in GitHub issues/PR comments.
+- Do not claim to have inspected local files that have not been committed or otherwise shared.
+- Do not overwrite OpenCode's uncommitted local work.
+
+### OpenCode — implementation and verification
+
+- Inspect this file before starting a task.
+- Implement approved tasks in the local project workspace.
+- Use the configured tools where relevant: Filesystem for project files, Context7 for documentation, Playwright for browser tests, and Chrome DevTools for debugging.
+- Run appropriate checks and report exact commands and outcomes.
+- Update this file after completing a task, including changed files, tests, known issues, and the next step.
+- Do not store API keys, access tokens, passwords, or other secrets in the repository, commits, screenshots, or this file.
+
+### Project owner — final decisions
+
+- Approves scope and major design/technology decisions.
+- Reviews and approves changes before they are merged into `main`.
+- Supplies any missing product decisions or credentials directly to the relevant local tool, never in this handoff file.
+
+## 3. Collaboration protocol
+
+1. Before work, read this file and inspect the current repository state.
+2. Work on a task-specific branch (for example, `feature/dashboard` or `fix/session-form-validation`).
+3. Keep changes focused; do not mix unrelated features.
+4. Before requesting review, run the relevant tests and summarize results.
+5. Open a pull request to `main` when the task is ready. Do not merge without the project owner's approval.
+6. In the PR description, include:
+   - Goal and summary of changes.
+   - Files changed.
+   - How to run the application.
+   - Tests run and their results.
+   - Screenshots for meaningful UI changes.
+   - Known limitations or follow-up work.
+7. ChatGPT reviews the committed PR diff and posts actionable feedback. OpenCode addresses that feedback in the branch.
+8. After the project owner approves and merges the PR, update the status below.
+
+**Synchronization rule:** GitHub is the shared source of truth. ChatGPT cannot see uncommitted files in OpenCode's local workspace. OpenCode must push or open a PR before ChatGPT can review those changes. OpenCode should fetch/pull the latest approved changes before starting new work.
+
+## 4. Engineering guardrails
+
+- Prefer simple, understandable code appropriate for a first project.
+- Use semantic HTML, accessible labels, keyboard-friendly controls, and responsive layouts.
+- Validate user input and handle empty states, invalid dates, and storage errors.
+- Keep LocalStorage data structured and versionable; handle missing or malformed stored data safely.
+- Do not add tracking, analytics, paid APIs, or external data services without explicit approval.
+- Do not commit generated secrets, local environment files, browser profiles, or personal data.
+- Do not perform destructive Git operations or delete user data without explicit approval.
+- Never bypass Windows Application Control or other device security protections to launch a blocked tool.
+
+## 5. Task board
+
+| ID | Task | Status | Owner |
+|---|---|---|---|
+| FT-001 | Confirm project requirements and initial design direction | Not started | Project owner + ChatGPT |
+| FT-002 | Inspect repository and prepare application structure | Not started | OpenCode |
+| FT-003 | Implement responsive dashboard and session management | Not started | OpenCode |
+| FT-004 | Add LocalStorage persistence and validation | Not started | OpenCode |
+| FT-005 | Add weekly activity visualization | Not started | OpenCode |
+| FT-006 | Test core flows with Playwright and fix defects | Not started | OpenCode |
+| FT-007 | Review implementation and accessibility | Not started | ChatGPT |
+| FT-008 | Owner review and merge | Not started | Project owner |
+
+Update task statuses honestly. Do not mark a task complete without evidence.
+
+## 6. Current project state
+
+- Repository contains its initial README.
+- This handoff file establishes the collaboration process.
+- No application code or completed feature has been confirmed yet.
+- Local OpenCode workspace previously configured: `C:\Users\hiten\OpenCodeWorkspace\project`.
+- Before assuming that local folder is cloned or synchronized with this GitHub repository, verify its Git remote and working-tree status.
+
+## 7. OpenCode session-start instruction
+
+At the start of each project session:
+
+1. Read `AI_HANDOFF.md`.
+2. Check the current branch and working-tree status.
+3. Summarize the current task board and any unfinished work.
+4. Ask the project owner which task to start if no task has been assigned.
+5. Do not begin unrelated changes.
+
+## 8. OpenCode task-completion report template
+
+Append a dated entry below whenever a task is completed:
+
+```text
+### YYYY-MM-DD — Task ID and title
+- Status:
+- Summary:
+- Files changed:
+- Tests/commands run:
+- Results:
+- Known issues:
+- PR/commit:
+- Next recommended task:
+```
+
+---
+
+## 9. Activity log
+
+### 2026-12-13 — Collaboration setup
+- Created the private GitHub repository.
+- Added this handoff protocol.
+- No application implementation claimed.
