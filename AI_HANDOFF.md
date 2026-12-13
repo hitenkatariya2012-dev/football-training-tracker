@@ -89,11 +89,11 @@ These are the agreed starting requirements from the planning conversation, not p
 |---|---|---|---|
 | FT-001 | Confirm project requirements and initial design direction | Not started | Project owner + ChatGPT |
 | FT-002 | Inspect repository and prepare application structure | **Complete** | OpenCode |
-| FT-003 | Implement responsive dashboard and session management | Not started | OpenCode |
-| FT-004 | Add LocalStorage persistence and validation | Not started | OpenCode |
-| FT-005 | Add weekly activity visualization | Not started | OpenCode |
-| FT-006 | Test core flows with Playwright and fix defects | Not started | OpenCode |
-| FT-007 | Review implementation and accessibility | Not started | ChatGPT |
+| FT-003 | Implement responsive dashboard and session management | **Implemented** (not yet verified) | OpenCode |
+| FT-004 | Add LocalStorage persistence and validation | **Implemented** (not yet verified) | OpenCode |
+| FT-005 | Add weekly activity visualization | **Implemented** (not yet verified) | OpenCode |
+| FT-006 | Test core flows with Playwright and fix defects | **Complete** | OpenCode |
+| FT-007 | Review implementation and accessibility | **In Progress** | ChatGPT |
 | FT-008 | Owner review and merge | Not started | Project owner |
 
 Update task statuses honestly. Do not mark a task complete without evidence.
@@ -102,7 +102,9 @@ Update task statuses honestly. Do not mark a task complete without evidence.
 
 - Repository contains application code (index.html, app.js, style.css, package.json, test.cjs).
 - FT-002 complete: application structure prepared, files committed to branch `feature/ft-002-inspect-and-prepare-structure`.
-- All 14 Playwright tests passing (navigation, CRUD, filtering, theme toggle, persistence, analytics).
+- **36 Playwright tests passing** (navigation, CRUD, filtering, theme toggle, persistence, analytics, accessibility, security, edge cases).
+- Core features **implemented**: dashboard, session management, LocalStorage with validation, weekly activity chart, analytics.
+- Features **not yet verified** by ChatGPT review (FT-007 in progress).
 - No application code merged to `main` yet — awaiting PR review.
 
 ## 7. OpenCode session-start instruction
@@ -159,3 +161,18 @@ Append a dated entry below whenever a task is completed:
 - **PR/commit:** Commit `a74f353` on branch `feature/ft-002-inspect-and-prepare-structure`, pushed to origin.
 - **Known issues:** None.
 - **Next recommended task:** FT-007 — Review implementation and accessibility (ChatGPT), then FT-008 — Owner review and merge.
+
+### 2026-12-13 — FT-002: ChatGPT PR #1 review — Address all review findings
+- **Status:** Complete
+- **Summary:** ChatGPT reviewed PR #1 (commit 4a6f423) and identified issues in LocalStorage validation, testing, accessibility, security, and project management. All findings addressed:
+  - **LocalStorage**: Added array validation, session record validation, malformed data handling, field validation (category, intensity, date, duration, ID)
+  - **Testing**: Fixed npm test script; added persistence test (create→reload→verify); added analytics chart rendering verification; added tests for invalid inputs, malformed LocalStorage, multiple sessions, empty filters (36 total tests)
+  - **Accessibility**: Added dialog semantics (role=dialog, aria-modal, aria-labelledby, aria-hidden); modal focus management (focus trap, restore focus to trigger); aria-current on active nav; chart descriptions (role=img, aria-label); keyboard navigation (Escape, Tab)
+  - **Security**: Validate all stored fields; sanitize HTML in title/notes at storage time; validate dynamic values before HTML/CSS insertion; clear storage error communication
+  - **Project Management**: Updated AI_HANDOFF.md; updated task board (distinguished implemented vs verified features)
+- **Files changed:** app.js, index.html, package.json, test.cjs (4 files, 549 insertions, 92 deletions)
+- **Tests/commands run:** `node test.cjs` (Playwright browser tests)
+- **Results:** **36/36 tests passing** (navigation, CRUD, filtering, theme toggle, persistence, analytics, accessibility, security, edge cases). Zero console errors.
+- **PR/commit:** Commit `1e80453` on branch `feature/ft-002-inspect-and-prepare-structure`, pushed to origin.
+- **Known issues:** None.
+- **Next recommended task:** FT-007 — ChatGPT review of implementation and accessibility (now with all fixes applied), then FT-008 — Owner review and merge.
