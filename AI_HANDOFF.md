@@ -202,3 +202,15 @@ Append a dated entry below whenever a task is completed:
 - **PR/commit:** Commit `d00f563` on branch `feature/ft-002-inspect-and-prepare-structure`, pushed to origin.
 - **Known issues:** None.
 - **Next recommended task:** FT-007 — ChatGPT final review of implementation and accessibility (all fixes applied), then FT-008 — Owner review and merge.
+
+### 2026-12-13 — FT-002: ChatGPT PR #1 review — Test 38e correction
+- **Status:** Complete
+- **Summary:** ChatGPT identified that Test 38e was too permissive — it accepted `deleteModal` or empty ID instead of verifying focus returned to the exact original delete button. Fixed by:
+  - Capturing the exact delete button (by data-id) before opening the modal
+  - After closing with Escape, verifying `document.activeElement` matches the exact original delete button via data-id
+- **Files changed:** test.cjs (1 file, 22 insertions, 3 deletions)
+- **Tests/commands run:** `node test.cjs` (Playwright browser tests)
+- **Results:** **50/50 tests passing** (including strengthened Test 38e verifying exact focus restoration). Zero console errors.
+- **PR/commit:** Commit `19d6c32` on branch `feature/ft-002-inspect-and-prepare-structure`, pushed to origin.
+- **Known issues:** None.
+- **Next recommended task:** FT-007 — ChatGPT final review of implementation and accessibility (all fixes applied), then FT-008 — Owner review and merge.
