@@ -619,7 +619,14 @@ async function testApp() {
         // Test 38: Delete confirmation dialog focus trap
         await page.click('[data-page="sessions"]');
         await page.waitForTimeout(300);
-        await page.click('.sessions-table .delete-btn');
+        
+        // Capture the delete button that will open the modal
+        const deleteButtons = await page.$$('.sessions-table .delete-btn');
+        const originalDeleteButton = deleteButtons[0];
+        const originalButtonId = await originalDeleteButton.getAttribute('data-id');
+        console.log('  Original delete button data-id:', originalButtonId);
+        
+        await originalDeleteButton.click();
         await page.waitForFunction(() => document.getElementById('deleteModal').classList.contains('active'), { timeout: 5000 });
         
         // Wait for app's focus call to complete
@@ -654,10 +661,22 @@ async function testApp() {
         assert(deleteActiveId === firstDeleteId, `Test 38d - Tab from last wraps to first (deleteCancel) in delete modal`);
 
         // Test focus restoration after delete modal close
+        // Capture the element that should receive focus after modal closes
+        const expectedTargetButton = originalDeleteButton;
         await page.keyboard.press('Escape');
         await page.waitForFunction(() => !document.getElementById('deleteModal').classList.contains('active'), { timeout: 1000 });
-        const focusedAfterDeleteClose = await page.evaluate(() => document.activeElement.id);
-        assert(focusedAfterDeleteClose === 'deleteModal' || focusedAfterDeleteClose === '', `Test 38e - Focus handled after delete modal close`);
+        
+        // Verify focus returned to the exact original delete button
+        const focusedAfterDeleteClose = await page.evaluate(() => {
+            const active = document.activeElement;
+            return { id: active.id, dataId: active.getAttribute('data-id'), tagName: active.tagName };
+        });
+        console.log('  Focused after delete modal close:', JSON.stringify(focusedAfterDeleteClose));
+        console.log('  Expected delete button data-id:', originalButtonId);
+        
+        // Verify focus returned to the exact original delete button
+        const focusRestored = focusedAfterDeleteClose.dataId === originalButtonId;
+        assert(focusRestored, `Test 38e - Focus restored to original delete button (data-id: ${focusedAfterDeleteClose.dataId} === ${originalButtonId})`);
 
         // Test 39: Mobile viewport layout test
         await page.setViewportSize({ width: 375, height: 667 }); // iPhone SE size
