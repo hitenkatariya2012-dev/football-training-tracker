@@ -29,6 +29,16 @@ async function testApp() {
         errors.push(error.message);
     });
 
+    // Track all test results
+    const testResults = [];
+
+    function assert(condition, testName) {
+        const passed = Boolean(condition);
+        testResults.push({ name: testName, passed });
+        console.log(`${passed ? '✅' : '❌'} ${testName}: ${passed ? 'PASS' : 'FAIL'}`);
+        return passed;
+    }
+
     try {
         // Navigate to the app
         await page.goto(baseUrl, { waitUntil: 'networkidle', timeout: 30000 });
@@ -37,32 +47,32 @@ async function testApp() {
         // Test 1: Check initial state - dashboard should be visible
         const dashboardPage = await page.$('#dashboardPage');
         const isDashboardVisible = await dashboardPage.isVisible();
-        console.log('Test 1 - Dashboard visible:', isDashboardVisible);
+        assert(isDashboardVisible, 'Test 1 - Dashboard visible');
 
         // Test 2: Check sidebar navigation exists
         const navItems = await page.$$('.nav-item');
-        console.log('Test 2 - Navigation items count:', navItems.length);
+        assert(navItems.length >= 4, `Test 2 - Navigation items count (${navItems.length} >= 4)`);
 
         // Test 3: Click on Sessions page
         await page.click('[data-page="sessions"]');
         await page.waitForTimeout(300);
         const sessionsPage = await page.$('#sessionsPage');
         const isSessionsVisible = await sessionsPage.isVisible();
-        console.log('Test 3 - Sessions page visible:', isSessionsVisible);
+        assert(isSessionsVisible, 'Test 3 - Sessions page visible');
 
         // Test 4: Click on History page
         await page.click('[data-page="history"]');
         await page.waitForTimeout(300);
         const historyPage = await page.$('#historyPage');
         const isHistoryVisible = await historyPage.isVisible();
-        console.log('Test 4 - History page visible:', isHistoryVisible);
+        assert(isHistoryVisible, 'Test 4 - History page visible');
 
         // Test 5: Click on Analytics page
         await page.click('[data-page="analytics"]');
         await page.waitForTimeout(300);
         const analyticsPage = await page.$('#analyticsPage');
         const isAnalyticsVisible = await analyticsPage.isVisible();
-        console.log('Test 5 - Analytics page visible:', isAnalyticsVisible);
+        assert(isAnalyticsVisible, 'Test 5 - Analytics page visible');
 
         // Test 6: Go back to dashboard and add a session
         await page.click('[data-page="dashboard"]');
@@ -86,30 +96,37 @@ async function testApp() {
         await page.click('#saveBtn');
         await page.waitForFunction(() => !document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
         await page.waitForTimeout(500);
-        console.log('Test 6 - Session saved');
+
+        // Verify session was saved to LocalStorage
+        const savedSession = await page.evaluate(() => {
+            const data = localStorage.getItem('football_training_sessions');
+            return data ? JSON.parse(data) : [];
+        });
+        const sessionSaved = savedSession.length === 1 && savedSession[0].title === 'Passing Drills';
+        assert(sessionSaved, 'Test 6 - Session saved to LocalStorage');
 
         // Test 7: Verify session appears in recent sessions
         await page.waitForTimeout(500);
         const recentSessions = await page.$$('.session-item');
-        console.log('Test 7 - Recent sessions count:', recentSessions.length);
+        assert(recentSessions.length > 0, `Test 7 - Recent sessions count (${recentSessions.length} > 0)`);
 
         // Test 8: Go to Sessions page and verify table
         await page.click('[data-page="sessions"]');
         await page.waitForTimeout(500);
         const tableRows = await page.$$('.sessions-table tbody tr');
-        console.log('Test 8 - Sessions table rows:', tableRows.length);
+        assert(tableRows.length > 0, `Test 8 - Sessions table rows (${tableRows.length} > 0)`);
 
         // Test 9: Test filter
         await page.selectOption('#categoryFilter', 'technical');
         await page.waitForTimeout(300);
         const filteredRows = await page.$$('.sessions-table tbody tr');
-        console.log('Test 9 - Filtered rows (technical):', filteredRows.length);
+        assert(filteredRows.length > 0, `Test 9 - Filtered rows technical (${filteredRows.length} > 0)`);
 
         // Test 10: Test theme toggle
         await page.click('#themeToggle');
         await page.waitForTimeout(300);
         const theme = await page.getAttribute('html', 'data-theme');
-        console.log('Test 10 - Theme after toggle:', theme);
+        assert(theme === 'light', `Test 10 - Theme after toggle (${theme} === 'light')`);
 
         // Test 11: Test edit session
         await page.click('.sessions-table .edit-btn');
@@ -117,26 +134,43 @@ async function testApp() {
         await page.fill('#sessionTitle', 'Updated Passing Drills');
         await page.click('#saveBtn');
         await page.waitForFunction(() => !document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
-        console.log('Test 11 - Session edited');
+
+        // Verify session was updated in LocalStorage
+        const editedSession = await page.evaluate(() => {
+            const data = localStorage.getItem('football_training_sessions');
+            return data ? JSON.parse(data) : [];
+        });
+        const sessionEdited = editedSession.length === 1 && editedSession[0].title === 'Updated Passing Drills';
+        assert(sessionEdited, 'Test 11 - Session edited in LocalStorage');
 
         // Test 12: Test delete session
         await page.click('.sessions-table .delete-btn');
         await page.waitForFunction(() => document.getElementById('deleteModal').classList.contains('active'), { timeout: 5000 });
         await page.click('#deleteConfirm');
         await page.waitForFunction(() => !document.getElementById('deleteModal').classList.contains('active'), { timeout: 5000 });
-        console.log('Test 12 - Session deleted');
 
-        // Test 13: Verify localStorage persistence after reload
+        // Verify session was deleted from LocalStorage and table
+        await page.waitForTimeout(300);
+        const deletedSession = await page.evaluate(() => {
+            const data = localStorage.getItem('football_training_sessions');
+            return data ? JSON.parse(data) : [];
+        });
+        const tableRowsAfterDelete = await page.$$('.sessions-table tbody tr');
+        const sessionDeleted = deletedSession.length === 0 && tableRowsAfterDelete.length === 0;
+        assert(sessionDeleted, 'Test 12 - Session deleted from LocalStorage and table');
+
+        // Test 13: Verify LocalStorage persistence after reload
         await page.reload({ waitUntil: 'networkidle' });
         await page.waitForSelector('.app', { timeout: 10000 });
         const storageCount = await page.textContent('#storageInfo');
-        console.log('Test 13 - Storage info after reload:', storageCount);
+        const persistenceWorks = storageCount.includes('0 session');
+        assert(persistenceWorks, `Test 13 - LocalStorage persistence after reload ("${storageCount}")`);
 
-        // Test 14: Check analytics page renders charts
+        // Test 14: Check analytics page renders all 4 charts
         await page.click('[data-page="analytics"]');
         await page.waitForTimeout(500);
         const canvases = await page.$$('.analytics-card canvas');
-        console.log('Test 14 - Analytics canvases:', canvases.length);
+        assert(canvases.length === 4, `Test 14 - Analytics canvases count (${canvases.length} === 4)`);
 
         // Summary
         console.log('\n=== Test Summary ===');
@@ -145,23 +179,15 @@ async function testApp() {
             errors.forEach(e => console.error('  -', e));
         }
 
-        const tests = [
-            isDashboardVisible,
-            navItems.length >= 4,
-            isSessionsVisible,
-            isHistoryVisible,
-            isAnalyticsVisible,
-            recentSessions.length > 0,
-            tableRows.length > 0,
-            filteredRows.length > 0,
-            theme === 'light',
-            storageCount.includes('session')
-        ];
+        const passed = testResults.filter(t => t.passed).length;
+        const total = testResults.length;
+        console.log(`Tests passed: ${passed}/${total}`);
 
-        const passed = tests.filter(Boolean).length;
-        console.log(`Tests passed: ${passed}/${tests.length}`);
+        testResults.forEach(t => {
+            console.log(`  ${t.passed ? '✅' : '❌'} ${t.name}`);
+        });
 
-        if (passed === tests.length && errors.length === 0) {
+        if (passed === total && errors.length === 0) {
             console.log('\n✅ ALL TESTS PASSED!');
             process.exit(0);
         } else {
