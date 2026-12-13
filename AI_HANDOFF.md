@@ -88,7 +88,7 @@ These are the agreed starting requirements from the planning conversation, not p
 | ID | Task | Status | Owner |
 |---|---|---|---|
 | FT-001 | Confirm project requirements and initial design direction | Not started | Project owner + ChatGPT |
-| FT-002 | Inspect repository and prepare application structure | Not started | OpenCode |
+| FT-002 | Inspect repository and prepare application structure | **Complete** | OpenCode |
 | FT-003 | Implement responsive dashboard and session management | Not started | OpenCode |
 | FT-004 | Add LocalStorage persistence and validation | Not started | OpenCode |
 | FT-005 | Add weekly activity visualization | Not started | OpenCode |
@@ -100,11 +100,10 @@ Update task statuses honestly. Do not mark a task complete without evidence.
 
 ## 6. Current project state
 
-- Repository contains its initial README.
-- This handoff file establishes the collaboration process.
-- No application code or completed feature has been confirmed yet.
-- Local OpenCode workspace previously configured: `C:\Users\hiten\OpenCodeWorkspace\project`.
-- Before assuming that local folder is cloned or synchronized with this GitHub repository, verify its Git remote and working-tree status.
+- Repository contains application code (index.html, app.js, style.css, package.json, test.cjs).
+- FT-002 complete: application structure prepared, files committed to branch `feature/ft-002-inspect-and-prepare-structure`.
+- All 14 Playwright tests passing (navigation, CRUD, filtering, theme toggle, persistence, analytics).
+- No application code merged to `main` yet — awaiting PR review.
 
 ## 7. OpenCode session-start instruction
 
@@ -140,3 +139,13 @@ Append a dated entry below whenever a task is completed:
 - Created the private GitHub repository.
 - Added this handoff protocol.
 - No application implementation claimed.
+
+### 2026-12-13 — FT-002: Inspect repository and prepare application structure
+- **Status:** Complete
+- **Summary:** Cloned GitHub repo, copied local application files (index.html, app.js, style.css, package.json, test.cjs) into repo, created .gitignore, committed all files to branch `feature/ft-002-inspect-and-prepare-structure`, pushed to origin.
+- **Files changed:** .gitignore, app.js, index.html, package.json, package-lock.json, style.css, test.cjs (7 files, 3802 insertions)
+- **Tests/commands run:** `node test.cjs` (Playwright browser tests)
+- **Results:** 14/14 tests passed — navigation between 4 pages, session CRUD (add/edit/delete), category filtering, dark/light theme toggle, LocalStorage persistence across reload, analytics charts rendering. No console errors.
+- **PR/commit:** Commit `4e4879c` on branch `feature/ft-002-inspect-and-prepare-structure`, pushed to origin.
+- **Known issues:** None.
+- **Next recommended task:** FT-003 — Implement responsive dashboard and session management (though most features are already implemented and tested; this task may be merged with review).
