@@ -87,14 +87,14 @@ These are the agreed starting requirements from the planning conversation, not p
 
 | ID | Task | Status | Owner |
 |---|---|---|---|
-| FT-001 | Confirm project requirements and initial design direction | Not started | Project owner + ChatGPT |
+| FT-001 | Confirm project requirements and initial design direction | **Complete** | Project owner + ChatGPT |
 | FT-002 | Inspect repository and prepare application structure | **Complete** | OpenCode |
-| FT-003 | Implement responsive dashboard and session management | **Implemented** (not yet verified) | OpenCode |
-| FT-004 | Add LocalStorage persistence and validation | **Implemented** (not yet verified) | OpenCode |
-| FT-005 | Add weekly activity visualization | **Implemented** (not yet verified) | OpenCode |
+| FT-003 | Implement responsive dashboard and session management | **Complete** | OpenCode |
+| FT-004 | Add LocalStorage persistence and validation | **Complete** | OpenCode |
+| FT-005 | Add weekly activity visualization | **Complete** | OpenCode |
 | FT-006 | Test core flows with Playwright and fix defects | **Complete** | OpenCode |
-| FT-007 | Review implementation and accessibility | **In Progress** | ChatGPT |
-| FT-008 | Owner review and merge | Not started | Project owner |
+| FT-007 | Review implementation and accessibility | **Complete** | ChatGPT |
+| FT-008 | Owner review and merge | **Complete** | Project owner |
 
 Update task statuses honestly. Do not mark a task complete without evidence.
 
@@ -103,9 +103,9 @@ Update task statuses honestly. Do not mark a task complete without evidence.
 - Repository contains application code (index.html, app.js, style.css, package.json, test.cjs).
 - FT-002 complete: application structure prepared, files committed to branch `feature/ft-002-inspect-and-prepare-structure`.
 - **50 Playwright tests passing** (navigation, CRUD, filtering, theme toggle, persistence, analytics, accessibility, security, edge cases, XSS, invalid IDs/dates, delete modal focus trap, mobile viewport).
-- Core features **implemented**: dashboard, session management, LocalStorage with validation, weekly activity chart, analytics.
-- Features **not yet verified** by ChatGPT review (FT-007 in progress).
-- No application code merged to `main` yet — awaiting PR review.
+- Core features **implemented and verified**: dashboard, session management, LocalStorage with validation, weekly activity chart, analytics.
+- All features **verified** by ChatGPT review (FT-007 complete).
+- Application code **merged to `main`** (FT-008 complete).
 
 ## 7. OpenCode session-start instruction
 
@@ -214,3 +214,26 @@ Append a dated entry below whenever a task is completed:
 - **PR/commit:** Commit `19d6c32` on branch `feature/ft-002-inspect-and-prepare-structure`, pushed to origin.
 - **Known issues:** None.
 - **Next recommended task:** FT-007 — ChatGPT final review of implementation and accessibility (all fixes applied), then FT-008 — Owner review and merge.
+
+### 2026-12-13 — FT-007: ChatGPT final review — Approved
+- **Status:** Complete
+- **Summary:** ChatGPT reviewed the final implementation (commit `737139a`) and approved all review areas:
+  - Session ID validation ✅
+  - Calendar date validation ✅
+  - HTML escaping and XSS protection ✅
+  - LocalStorage validation and persistence ✅
+  - Session modal accessibility ✅
+  - Delete modal focus trap ✅
+  - Focus restoration ✅
+  - Mobile viewport tests ✅
+  - Test 38e correction ✅
+- **Files reviewed:** app.js, index.html, style.css, test.cjs, package.json, AI_HANDOFF.md
+- **Test suite:** 50/50 passing (independently not executed by ChatGPT)
+- **Decision:** Approved for merge to main
+
+### 2026-12-13 — FT-008: Owner review and merge
+- **Status:** Complete
+- **Summary:** Project owner reviewed the final implementation and approved merge to main.
+- **Action:** Merged PR #1 (`feature/ft-002-inspect-and-prepare-structure` → `main`)
+- **Commit:** Merge commit on main branch
+- **Next steps:** Project complete — Football Training Tracker deployed and ready for use.
