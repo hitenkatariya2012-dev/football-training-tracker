@@ -337,13 +337,38 @@ async function testApp() {
         const focusedAfterClose = await page.evaluate(() => document.activeElement.id);
         assert(focusedAfterClose === 'addSessionBtn', `Test 26 - Focus restored to addSessionBtn after modal close (was: ${focusedAfterClose})`);
 
-        // Test 27: Focus trap in modal
+        // Test 27: Focus trap in modal - Tab from last goes to first, Shift+Tab from first goes to last
         await page.click('#addSessionBtn');
         await page.waitForFunction(() => document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
         await page.waitForTimeout(200);
-        const modalContent = await page.$('#sessionModalContent');
-        const focusableCount = await modalContent.$$eval('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])', els => els.length);
-        assert(focusableCount > 0, `Test 27 - Modal has focusable elements (${focusableCount})`);
+
+        // Get all focusable elements in modal (in DOM order)
+        const focusableElements = await page.$$('#sessionModalContent button, #sessionModalContent [href], #sessionModalContent input, #sessionModalContent select, #sessionModalContent textarea, #sessionModalContent [tabindex]:not([tabindex="-1"])');
+        assert(focusableElements.length > 0, `Test 27a - Modal has focusable elements (${focusableElements.length})`);
+
+        // Determine first and last focusable elements in DOM order
+        const firstElement = focusableElements[0];
+        const lastElement = focusableElements[focusableElements.length - 1];
+        const firstElementId = await firstElement.getAttribute('id') || await firstElement.evaluate(el => el.tagName);
+        const lastElementId = await lastElement.getAttribute('id') || await lastElement.evaluate(el => el.tagName);
+
+        // Focus the first element explicitly
+        await firstElement.focus();
+        await page.waitForTimeout(100);
+        let activeId = await page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
+        assert(activeId === firstElementId, `Test 27b - First element focused initially (active: ${activeId}, expected: ${firstElementId})`);
+
+        // Press Shift+Tab from first element - should wrap to last
+        await page.keyboard.press('Shift+Tab');
+        await page.waitForTimeout(100);
+        activeId = await page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
+        assert(activeId === lastElementId, `Test 27c - Shift+Tab from first wraps to last (active: ${activeId}, expected: ${lastElementId})`);
+
+        // Press Tab from last element - should wrap to first
+        await page.keyboard.press('Tab');
+        await page.waitForTimeout(100);
+        activeId = await page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
+        assert(activeId === firstElementId, `Test 27d - Tab from last wraps to first (active: ${activeId}, expected: ${firstElementId})`);
 
         // Test 28: Form labels are properly associated
         const labelForDate = await page.$eval('label[for="sessionDate"]', el => el.textContent);
@@ -443,7 +468,7 @@ async function testApp() {
         await page.keyboard.press('Escape');
         await page.waitForTimeout(300);
 
-        // Test 35: XSS prevention - HTML in title is escaped
+        // Test 35: XSS prevention - HTML in title is stored as-is, escaped only at render time
         await page.click('#addSessionBtn');
         await page.waitForFunction(() => document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
         await page.waitForTimeout(200);
@@ -461,15 +486,38 @@ async function testApp() {
             return data ? JSON.parse(data) : [];
         });
         const lastSession = xssSession[0];
-        const titleEscaped = !lastSession.title.includes('<script>');
-        assert(titleEscaped, 'Test 35 - XSS prevented: HTML in title is escaped in storage');
+        // Raw HTML should be stored (not escaped in storage)
+        const titleRawInStorage = lastSession.title === '<script>alert("xss")</script>';
+        assert(titleRawInStorage, 'Test 35 - XSS prevention: HTML stored as-is in LocalStorage (escaped only at render time)');
 
-        // Verify rendered HTML is escaped
+        // Verify rendered HTML is escaped - find the XSS session row specifically
         await page.click('[data-page="sessions"]');
-        await page.waitForTimeout(300);
-        const renderedTitle = await page.$eval('.sessions-table tbody tr:first-child td:nth-child(3)', el => el.textContent);
-        const renderedEscaped = !renderedTitle.includes('<script>');
-        assert(renderedEscaped, 'Test 36 - XSS prevented: HTML in title is escaped in rendered output');
+        await page.waitForTimeout(500);
+        
+        // Debug: dump all table rows
+        const allTitles = await page.evaluate(() => {
+            const rows = document.querySelectorAll('.sessions-table tbody tr');
+            return Array.from(rows).map(row => {
+                const titleCell = row.querySelector('td:nth-child(3)');
+                return titleCell ? titleCell.textContent : 'NO TITLE CELL';
+            });
+        });
+        console.log('  All table titles:', JSON.stringify(allTitles));
+        
+        // Find the row with the XSS title - check innerHTML (not textContent) for escaping
+        const renderedTitle = await page.evaluate(() => {
+            const rows = document.querySelectorAll('.sessions-table tbody tr');
+            for (const row of rows) {
+                const titleCell = row.querySelector('td:nth-child(3)');
+                if (titleCell && titleCell.textContent.includes('<script>')) {
+                    // Check innerHTML for escaped entities
+                    return { textContent: titleCell.textContent, innerHTML: titleCell.innerHTML };
+                }
+            }
+            return null;
+        });
+        const renderedEscaped = renderedTitle !== null && renderedTitle.innerHTML.includes('&lt;script&gt;');
+        assert(renderedEscaped, 'Test 36 - XSS prevention: HTML escaped when rendered to DOM (innerHTML contains &lt;script&gt;)');
 
         // Summary
         console.log('\n=== Test Summary ===');

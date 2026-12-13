@@ -226,16 +226,16 @@ const utils = {
         return true;
     },
 
-    // Validate and sanitize session data
+    // Validate and sanitize session data (store original text, escape only at render time)
     sanitizeSession(session) {
         return {
             id: String(session.id || '').trim() || utils.generateId(),
             date: String(session.date || '').trim(),
             category: VALID_CATEGORIES.includes(session.category) ? session.category : 'technical',
-            title: utils.escapeHtml(String(session.title || '').trim().slice(0, 100)),
+            title: String(session.title || '').trim().slice(0, 100),
             duration: Math.max(1, Math.min(1800, Number(session.duration) || 60)),
             intensity: VALID_INTENSITIES.includes(session.intensity) ? session.intensity : 'moderate',
-            notes: utils.escapeHtml(String(session.notes || '').trim().slice(0, 1000)),
+            notes: String(session.notes || '').trim().slice(0, 1000),
             createdAt: (session.createdAt && Date.parse(session.createdAt)) ? session.createdAt : new Date().toISOString(),
             updatedAt: new Date().toISOString()
         };
