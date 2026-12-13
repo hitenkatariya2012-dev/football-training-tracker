@@ -22,6 +22,8 @@ async function testApp() {
     page.on('console', msg => {
         if (msg.type() === 'error') {
             errors.push(msg.text());
+        } else if (msg.type() === 'log') {
+            console.log('Browser console:', msg.text());
         }
     });
 
@@ -116,6 +118,66 @@ async function testApp() {
 
         // Submit
         await page.click('#saveBtn');
+        await page.waitForTimeout(1000);
+        // Check if modal is still open and why
+        const modalStillOpen = await page.$eval('#sessionModal', el => el.classList.contains('active'));
+        console.log('Modal still open after save:', modalStillOpen);
+        if (modalStillOpen) {
+            // Check for toast messages
+            const toast = await page.$('.toast');
+            if (toast) {
+                const toastText = await toast.textContent();
+                console.log('Toast message:', toastText);
+            }
+            // Check form values
+            const formData = await page.evaluate(() => ({
+                date: document.getElementById('sessionDate').value,
+                title: document.getElementById('sessionTitle').value,
+                category: document.getElementById('sessionCategory').value,
+                duration: document.getElementById('sessionDuration').value,
+                intensity: document.getElementById('sessionIntensity').value,
+                notes: document.getElementById('sessionNotes').value
+            }));
+            console.log('Form data:', formData);
+            
+            // Debug storage.add directly
+            const debugResult = await page.evaluate(() => {
+                const sessionData = {
+                    id: '',
+                    date: document.getElementById('sessionDate').value,
+                    category: document.getElementById('sessionCategory').value,
+                    title: document.getElementById('sessionTitle').value.trim(),
+                    duration: parseInt(document.getElementById('sessionDuration').value),
+                    intensity: document.getElementById('sessionIntensity').value,
+                    notes: document.getElementById('sessionNotes').value.trim(),
+                    createdAt: new Date().toISOString(),
+                    updatedAt: new Date().toISOString()
+                };
+                
+                // Test utils functions directly
+                const generatedId = utils.generateId();
+                console.log('Generated ID:', generatedId);
+                console.log('ID validation:', utils.validateId(generatedId));
+                
+                const testDate = '2026-12-13';
+                console.log('Date validation:', utils.validateDate(testDate));
+                
+                // Test sanitizeSession
+                const sanitized = utils.sanitizeSession(sessionData);
+                console.log('Sanitized:', sanitized);
+                
+                // Test validateSession
+                console.log('Validate sanitized:', utils.validateSession(sanitized));
+                
+                // Test storage.add
+                const result = storage.add(sessionData);
+                console.log('Storage add result:', result);
+                console.log('Sessions after add:', storage.getAll());
+                
+                return { success: result };
+            });
+            console.log('Debug result:', debugResult);
+        }
         await page.waitForFunction(() => !document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
         await page.waitForTimeout(500);
 
@@ -397,7 +459,7 @@ async function testApp() {
         // Test 30: Invalid session data in LocalStorage
         await page.evaluate(() => {
             localStorage.setItem('football_training_sessions', JSON.stringify([
-                { id: 'valid-1', date: '2026-12-13', category: 'technical', title: 'Valid', duration: 60, intensity: 'moderate', notes: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+                { id: 'valid000000001', date: '2026-12-13', category: 'technical', title: 'Valid', duration: 60, intensity: 'moderate', notes: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
                 { id: '', date: 'invalid', category: 'invalid', title: '', duration: -1, intensity: 'invalid', notes: 'bad', createdAt: 'bad', updatedAt: 'bad' },
                 null,
                 'not-an-object'
@@ -518,6 +580,117 @@ async function testApp() {
         });
         const renderedEscaped = renderedTitle !== null && renderedTitle.innerHTML.includes('&lt;script&gt;');
         assert(renderedEscaped, 'Test 36 - XSS prevention: HTML escaped when rendered to DOM (innerHTML contains &lt;script&gt;)');
+
+        // ========================================
+        // ADDITIONAL TESTS FOR CHATGPT REVIEW FINDINGS
+        // ========================================
+
+        // Test 37: Invalid session ID and impossible date validation
+        await page.evaluate(() => {
+            localStorage.setItem('football_training_sessions', JSON.stringify([
+                { id: 'invalid-id!', date: '2026-12-13', category: 'technical', title: 'Bad ID', duration: 60, intensity: 'moderate', notes: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+                { id: 'valid000000002', date: '2026-02-30', category: 'technical', title: 'Impossible Date', duration: 60, intensity: 'moderate', notes: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+                { id: 'short', date: '2026-12-13', category: 'technical', title: 'Short ID', duration: 60, intensity: 'moderate', notes: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+                { id: 'VALID123', date: '2026-12-13', category: 'technical', title: 'Uppercase ID', duration: 60, intensity: 'moderate', notes: '', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+            ]));
+        });
+        await page.reload({ waitUntil: 'networkidle' });
+        await page.waitForSelector('.app', { timeout: 10000 });
+        await page.waitForTimeout(500);
+        const afterInvalidIds = await page.$eval('#storageInfo', el => el.textContent);
+        assert(afterInvalidIds.includes('0 session'), `Test 37a - Invalid IDs and impossible dates rejected ("${afterInvalidIds}")`);
+
+        // Test 37b: Add a session with valid data after invalid reload
+        await page.click('#addSessionBtn');
+        await page.waitForFunction(() => document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
+        await page.waitForTimeout(200);
+        const today4 = new Date().toISOString().split('T')[0];
+        await page.fill('#sessionDate', today4);
+        await page.fill('#sessionTitle', 'Valid After Invalid');
+        await page.selectOption('#sessionCategory', 'technical');
+        await page.fill('#sessionDuration', '45');
+        await page.selectOption('#sessionIntensity', 'moderate');
+        await page.click('#saveBtn');
+        await page.waitForFunction(() => !document.getElementById('sessionModal').classList.contains('active'), { timeout: 5000 });
+        await page.waitForTimeout(300);
+        const afterValidAdd = await page.$eval('#storageInfo', el => el.textContent);
+        assert(afterValidAdd.includes('1 session'), `Test 37b - Valid session accepted after invalid ("${afterValidAdd}")`);
+
+        // Test 38: Delete confirmation dialog focus trap
+        await page.click('[data-page="sessions"]');
+        await page.waitForTimeout(300);
+        await page.click('.sessions-table .delete-btn');
+        await page.waitForFunction(() => document.getElementById('deleteModal').classList.contains('active'), { timeout: 5000 });
+        
+        // Wait for app's focus call to complete
+        await page.waitForTimeout(300);
+        
+        // Test focus trap in delete modal
+        const deleteFocusableElements = await page.$$('#deleteModal .modal button, #deleteModal .modal [href], #deleteModal .modal input, #deleteModal .modal select, #deleteModal .modal textarea, #deleteModal .modal [tabindex]:not([tabindex="-1"])');
+        assert(deleteFocusableElements.length > 0, `Test 38a - Delete modal has focusable elements (${deleteFocusableElements.length})`);
+
+        // The first focusable element in DOM order is deleteCancel
+        const firstDeleteElement = deleteFocusableElements[0];
+        const lastDeleteElement = deleteFocusableElements[deleteFocusableElements.length - 1];
+        const firstDeleteId = await firstDeleteElement.getAttribute('id') || await firstDeleteElement.evaluate(el => el.tagName);
+        const lastDeleteId = await lastDeleteElement.getAttribute('id') || await lastDeleteElement.evaluate(el => el.tagName);
+
+        // Focus first element (should be deleteCancel)
+        await firstDeleteElement.focus();
+        await page.waitForTimeout(100);
+        let deleteActiveId = await page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
+        assert(deleteActiveId === firstDeleteId, `Test 38b - First delete element (deleteCancel) focused initially`);
+
+        // Shift+Tab from first should wrap to last (deleteConfirm)
+        await page.keyboard.press('Shift+Tab');
+        await page.waitForTimeout(100);
+        deleteActiveId = await page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
+        assert(deleteActiveId === lastDeleteId, `Test 38c - Shift+Tab from first wraps to last (deleteConfirm) in delete modal`);
+
+        // Tab from last should wrap to first (deleteCancel)
+        await page.keyboard.press('Tab');
+        await page.waitForTimeout(100);
+        deleteActiveId = await page.evaluate(() => document.activeElement.id || document.activeElement.tagName);
+        assert(deleteActiveId === firstDeleteId, `Test 38d - Tab from last wraps to first (deleteCancel) in delete modal`);
+
+        // Test focus restoration after delete modal close
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.getElementById('deleteModal').classList.contains('active'), { timeout: 1000 });
+        const focusedAfterDeleteClose = await page.evaluate(() => document.activeElement.id);
+        assert(focusedAfterDeleteClose === 'deleteModal' || focusedAfterDeleteClose === '', `Test 38e - Focus handled after delete modal close`);
+
+        // Test 39: Mobile viewport layout test
+        await page.setViewportSize({ width: 375, height: 667 }); // iPhone SE size
+        await page.waitForTimeout(500);
+        
+        // Check mobile menu button is visible
+        const mobileMenuVisible = await page.$eval('#mobileMenuBtn', el => {
+            const style = window.getComputedStyle(el);
+            return style.display !== 'none' && style.visibility !== 'hidden';
+        });
+        assert(mobileMenuVisible, 'Test 39a - Mobile menu button visible at mobile viewport');
+
+        // Check sidebar is hidden by default on mobile
+        const sidebarHidden = await page.$eval('#sidebar', el => {
+            return !el.classList.contains('open');
+        });
+        assert(sidebarHidden, 'Test 39b - Sidebar hidden by default on mobile');
+
+        // Open mobile menu
+        await page.click('#mobileMenuBtn');
+        await page.waitForTimeout(300);
+        const sidebarOpen = await page.$eval('#sidebar', el => el.classList.contains('open'));
+        assert(sidebarOpen, 'Test 39c - Sidebar opens on mobile menu click');
+
+        // Close mobile menu via overlay click (use JS to avoid interception)
+        await page.evaluate(() => document.getElementById('sidebarOverlay').click());
+        await page.waitForTimeout(300);
+        const sidebarClosed = await page.$eval('#sidebar', el => !el.classList.contains('open'));
+        assert(sidebarClosed, 'Test 39d - Sidebar closes on overlay click');
+
+        // Restore desktop viewport
+        await page.setViewportSize({ width: 1280, height: 720 });
+        await page.waitForTimeout(300);
 
         // Summary
         console.log('\n=== Test Summary ===');

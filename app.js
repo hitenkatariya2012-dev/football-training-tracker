@@ -211,11 +211,31 @@ const utils = {
         return String(value).replace(/[^a-zA-Z0-9_-]/g, '');
     },
 
+    // Strict ID validation - matches generateId() format: alphanumeric only
+    validateId(id) {
+        return typeof id === 'string' && /^[a-z0-9]{10,}$/.test(id);
+    },
+
+    // Validate real calendar date (YYYY-MM-DD)
+    validateDate(dateStr) {
+        if (typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+        const [year, month, day] = dateStr.split('-').map(Number);
+        // Check basic ranges
+        if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+        const date = new Date(year, month - 1, day);
+        // Check if date is valid and components match (catches impossible dates like 2026-02-30)
+        return date instanceof Date && 
+               !isNaN(date) && 
+               date.getFullYear() === year && 
+               date.getMonth() === month - 1 && 
+               date.getDate() === day;
+    },
+
     // Validate session object
     validateSession(session) {
         if (!session || typeof session !== 'object') return false;
-        if (typeof session.id !== 'string' || !session.id.trim()) return false;
-        if (typeof session.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(session.date)) return false;
+        if (!utils.validateId(session.id)) return false;
+        if (!utils.validateDate(session.date)) return false;
         if (!VALID_CATEGORIES.includes(session.category)) return false;
         if (typeof session.title !== 'string' || !session.title.trim()) return false;
         if (typeof session.duration !== 'number' || session.duration < 1 || session.duration > 1800) return false;
@@ -229,8 +249,8 @@ const utils = {
     // Validate and sanitize session data (store original text, escape only at render time)
     sanitizeSession(session) {
         return {
-            id: String(session.id || '').trim() || utils.generateId(),
-            date: String(session.date || '').trim(),
+            id: utils.validateId(session.id) ? session.id : utils.generateId(),
+            date: utils.validateDate(session.date) ? session.date : new Date().toISOString().split('T')[0],
             category: VALID_CATEGORIES.includes(session.category) ? session.category : 'technical',
             title: String(session.title || '').trim().slice(0, 100),
             duration: Math.max(1, Math.min(1800, Number(session.duration) || 60)),
@@ -1252,6 +1272,9 @@ const ui = {
         document.body.style.overflow = '';
         currentEditingId = null;
 
+        // Remove focus trap listener
+        this.removeFocusTrap(elements.sessionModalContent);
+
         // Restore focus to triggering element
         if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
             lastFocusedElement.focus();
@@ -1265,7 +1288,8 @@ const ui = {
         const firstElement = focusableElements[0];
         const lastElement = focusableElements[focusableElements.length - 1];
 
-        modal.addEventListener('keydown', function handleTab(e) {
+        // Store handler on modal for later removal
+        modal._focusTrapHandler = function handleTab(e) {
             if (e.key !== 'Tab') return;
 
             if (e.shiftKey) {
@@ -1279,7 +1303,16 @@ const ui = {
                     firstElement.focus();
                 }
             }
-        });
+        };
+
+        modal.addEventListener('keydown', modal._focusTrapHandler);
+    },
+
+    removeFocusTrap(modal) {
+        if (modal._focusTrapHandler) {
+            modal.removeEventListener('keydown', modal._focusTrapHandler);
+            delete modal._focusTrapHandler;
+        }
     },
 
     openDeleteModal(id) {
@@ -1289,10 +1322,12 @@ const ui = {
         elements.deleteModal.setAttribute('aria-hidden', 'false');
         elements.deleteModal.querySelector('.modal').setAttribute('role', 'dialog');
         elements.deleteModal.querySelector('.modal').setAttribute('aria-modal', 'true');
+        elements.deleteModal.querySelector('.modal').setAttribute('aria-labelledby', 'deleteModalTitle');
         document.body.style.overflow = 'hidden';
 
         setTimeout(() => {
             elements.deleteConfirm.focus();
+            this.trapFocus(elements.deleteModal.querySelector('.modal'));
         }, 0);
     },
 
@@ -1301,6 +1336,9 @@ const ui = {
         elements.deleteModal.setAttribute('aria-hidden', 'true');
         document.body.style.overflow = '';
         deleteTargetId = null;
+
+        // Remove focus trap listener
+        this.removeFocusTrap(elements.deleteModal.querySelector('.modal'));
 
         if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
             lastFocusedElement.focus();
